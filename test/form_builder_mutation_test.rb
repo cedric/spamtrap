@@ -21,6 +21,23 @@ class ErroredMessage
   attr_accessor :name
 end
 
+# A has_one-style nested-attributes pair, for fields_for tests.
+class Reply
+  include ActiveModel::Model
+  attr_accessor :id, :name
+
+  def persisted?
+    id.present?
+  end
+end
+
+class Conversation
+  include ActiveModel::Model
+  attr_accessor :name, :reply
+
+  def reply_attributes=(attributes); end
+end
+
 class FormBuilderMutationTest < ActionView::TestCase
   include Spamtrap::Crypto
 
@@ -611,6 +628,85 @@ class FormBuilderMutationTest < ActionView::TestCase
     assert_equal 1, names.uniq.size, names.inspect
     assert_match(/\Amessage\[items\]\[[A-Za-z0-9_-]+\]\z/, names.first)
     assert_equal f.text_field(:name)[/name="message\[([^\]]+)\]"/, 1], names.first[/\]\[([^\]]+)\]\z/, 1]
+  end
+
+  # --- fields_for options without a record ---
+
+  def build_conversation_form
+    build_form_builder(Conversation.new(name: 'Alice', reply: Reply.new(id: 7, name: 'Bob')))
+  end
+
+  def render_fields_for(f, *args)
+    html = f.fields_for(*args) { |c| c.text_field(:name) }
+    [html, html.scan(/name="([^"]*)"/).flatten]
+  end
+
+  def test_fields_for_options_without_a_record_reach_a_nested_attributes_child
+    html, names = render_fields_for(build_conversation_form, :reply, { include_id: false })
+
+    assert_equal ['message[reply_attributes][name]'], names
+    assert_includes html, 'value="Bob"'
+  end
+
+  def test_fields_for_options_without_a_record_reach_a_plain_child
+    _, names = render_fields_for(build_form_builder(Message.new('Alice')), :items, { index: 3 })
+
+    assert_equal ['message[items][3][name]'], names
+  end
+
+  def test_fields_for_options_without_a_record_mutate_a_nested_attributes_child
+    Spamtrap.token_context = ->(req) { req.host }
+    request.host = 'a.example'
+    f = build_conversation_form
+    f.spamtrap(:trap, mutate: true)
+    options = { include_id: false }
+
+    html, names = render_fields_for(f, :reply, options)
+    token = names.first[/\Amessage\[reply_attributes\]\[([^\]]+)\]\z/, 1]
+
+    assert_equal 1, names.size, names.inspect
+    assert_includes html, 'value="Bob"'
+    assert_equal f.text_field(:name)[/name="message\[([^\]]+)\]"/, 1], token
+    assert_equal :name, spamtrap_decrypt(token, f.instance_variable_get(:@spamtrap_timestamp), context: 'a.example')
+    assert_equal({ include_id: false }, options)
+  ensure
+    Spamtrap.token_context = nil
+  end
+
+  def test_fields_for_options_without_a_record_mutate_a_plain_child
+    f = build_form_builder(Message.new('Alice'))
+    f.spamtrap(:trap, mutate: true)
+
+    _, names = render_fields_for(f, :items, { index: 3 })
+    token = names.first[/\Amessage\[items\]\[3\]\[([^\]]+)\]\z/, 1]
+
+    assert_equal f.text_field(:name)[/name="message\[([^\]]+)\]"/, 1], token
+  end
+
+  def test_fields_for_with_a_record_and_options_keeps_both
+    [false, true].each do |mutate|
+      f = build_conversation_form
+      f.spamtrap(:trap, mutate: mutate)
+
+      html, names = render_fields_for(f, :reply, Reply.new(id: 8, name: 'Carol'), { include_id: false })
+
+      assert_equal 1, names.size, names.inspect
+      assert_includes html, 'value="Carol"'
+      assert_equal mutate, names.first != 'message[reply_attributes][name]'
+    end
+  end
+
+  def test_fields_for_without_options_still_emits_the_hidden_id
+    [false, true].each do |mutate|
+      f = build_conversation_form
+      f.spamtrap(:trap, mutate: mutate)
+
+      html, names = render_fields_for(f, :reply)
+
+      assert_equal 2, names.size, names.inspect
+      assert_match(/type="hidden"[^>]*value="7"|value="7"[^>]*type="hidden"/, html)
+      assert_equal mutate, names.first != 'message[reply_attributes][name]'
+    end
   end
 
   # --- honeypot styles ---
