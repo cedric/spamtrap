@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.5.0] - 2026-12-21
+## [0.4.5] - 2026-12-21
 
 ### Fixed
 - `f.fields_for :child, some_option: value` (options without a record) lost its options, with
