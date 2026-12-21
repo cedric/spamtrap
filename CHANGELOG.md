@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.5] - 2026-12-21
+
+### Fixed
+- `f.fields_for :child, some_option: value` (options without a record) lost its options, with
+  or without mutation: `include_id: false` still rendered the hidden id for a nested-attributes
+  association, and a plain `fields_for` took the options Hash for the record itself. Passing
+  the record as well, or no options, always worked.
+- In a mutated form, the same call left the child's fields unmutated: they rendered with their
+  plain names and no error. Forms relying on mutation there were unprotected for those fields.
+- In a mutated form, calling `hidden_field(:id)` inside a nested-attributes `fields_for`
+  rendered the hidden id twice, because Rails didn't recognize the mutated name and added its own.
+
 ## [0.4.4] - 2026-10-01
 
 ### Changed

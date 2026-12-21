@@ -122,6 +122,9 @@ module Spamtrap
                 raise NoMethodError, "undefined method `#{m}' for an instance of #{self.class}"
               end
             else
+              # Rails sets this only for a field named :id, which it can't see behind the token;
+              # unset, fields_for appends a second hidden id.
+              @emitted_hidden_id = true if m == :hidden_field && field == :id
               spamtrap_apply_model_value(m, opts, model_value)
               opts[:id] = field_id(field) if Spamtrap.stable_ids && !opts.key?(:id)
               super(encrypted_field, *args, opts, &blk)
@@ -146,17 +149,18 @@ module Spamtrap
       @spamtrap_timestamp ||= Time.now.to_i if @spamtrap_options && @spamtrap_options[:mutate]
     end
 
-    def fields_for(record_name, record_object = nil, fields_options = {}, &block)
+    # fields_options must default to nil, as in Rails: only then does Rails accept options
+    # passed in the record's place.
+    def fields_for(record_name, record_object = nil, fields_options = nil, &block)
       if @spamtrap_timestamp
+        if fields_options.nil? && record_object.is_a?(Hash) && record_object.extractable_options?
+          fields_options, record_object = record_object, nil
+        end
         # Children share the parent's token cache: indexless `items[][name]` arrays only split
         # into separate records when the same field name repeats as the same key. spamtrap_context
         # is computed here (not left lazy) so a child never needs its own request.
         shared = { spamtrap_timestamp: @spamtrap_timestamp, spamtrap_tokens: (@spamtrap_tokens ||= {}), spamtrap_context: spamtrap_context }
-        if record_object.is_a?(Hash) && record_object.extractable_options?
-          record_object = record_object.merge(shared)
-        else
-          fields_options = fields_options.merge(shared)
-        end
+        fields_options = (fields_options || {}).merge(shared)
       end
       super(record_name, record_object, fields_options, &block)
     end
