@@ -122,6 +122,9 @@ module Spamtrap
                 raise NoMethodError, "undefined method `#{m}' for an instance of #{self.class}"
               end
             else
+              # Rails sets this only for a field named :id, which it can't see behind the token;
+              # unset, fields_for appends a second hidden id.
+              @emitted_hidden_id = true if m == :hidden_field && field == :id
               spamtrap_apply_model_value(m, opts, model_value)
               opts[:id] = field_id(field) if Spamtrap.stable_ids && !opts.key?(:id)
               super(encrypted_field, *args, opts, &blk)

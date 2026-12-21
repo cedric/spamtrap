@@ -709,6 +709,17 @@ class FormBuilderMutationTest < ActionView::TestCase
     end
   end
 
+  def test_fields_for_does_not_repeat_an_explicit_hidden_id
+    [false, true].each do |mutate|
+      f = build_conversation_form
+      f.spamtrap(:trap, mutate: mutate)
+
+      html = f.fields_for(:reply) { |c| c.hidden_field(:id) }
+
+      assert_equal 1, html.scan('value="7"').size, html
+    end
+  end
+
   # --- honeypot styles ---
 
   def test_spamtrap_default_styles_renders_only_textarea
